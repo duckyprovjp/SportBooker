@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>SportBooker - Trang chủ</title>
+    <link rel="stylesheet" href="css/mobile.css" />
+  </head>
+  <body>
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="header-logo">🏟️ SportBooker</div>
+        <div class="header-actions">
+          <a href="/chat.html" class="header-btn">💬</a>
+          <a href="/profile.html" class="header-btn">👤</a>
+        </div>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <!-- Search -->
+      <div class="search-bar">
+        <span class="icon">🔍</span>
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Tìm sân thể thao gần bạn..."
+          oninput="searchVenues()"
+        />
+      </div>
+
+      <!-- Filters -->
+      <div class="filter-chips">
+        <div class="chip active" onclick="filterSport('')">🏆 Tất cả</div>
+        <div class="chip" onclick="filterSport('FOOTBALL')">⚽ Bóng đá</div>
+        <div class="chip" onclick="filterSport('BADMINTON')">🏸 Cầu lông</div>
+      </div>
+
+      <!-- Featured Venues -->
+      <div class="section-title">
+        <span>⭐ Sân nổi bật</span>
+      </div>
+      <div id="venueList">
+        <div class="loading-spinner"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <a href="/home.html" class="nav-tab active">
+        <span class="icon">🏠</span>
+        <span>Trang chủ</span>
+      </a>
+      <a href="/community.html" class="nav-tab">
+        <span class="icon">🤝</span>
+        <span>Ghép kèo</span>
+      </a>
+      <a href="/chat.html" class="nav-tab">
+        <span class="icon">💬</span>
+        <span>Chat</span>
+      </a>
+      <a href="/profile.html" class="nav-tab">
+        <span class="icon">👤</span>
+        <span>Hồ sơ</span>
+      </a>
+    </nav>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/index.html";
+
+      let allVenues = [];
+      let currentSport = "";
+
+      async function loadVenues() {
+        try {
+          allVenues = await api.get("/facilities");
+          renderVenues(allVenues);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      function renderVenues(venues) {
+        const el = document.getElementById("venueList");
+        if (venues.length === 0) {
+          el.innerHTML =
+            '<div style="text-align:center;padding:40px;color:var(--text-muted)"><p>Không tìm thấy sân nào</p></div>';
+          return;
+        }
+
+        el.innerHTML = venues
+          .map(
+            (v) => `
+        <div class="venue-card fade-in" onclick="window.location.href='/venue-detail.html?id=${v._id}'">
+          <img src="${v.images?.[0] || "https://images.unsplash.com/photo-1556056504-5c7696c4c28d?w=800"}" class="venue-card-image" alt="${v.name}">
+          <div class="venue-card-info">
+            <div style="display:flex;gap:8px;margin-bottom:8px">
+              <span class="venue-badge ${v.sport_type.toLowerCase()}">${v.sport_type === "FOOTBALL" ? "⚽ Bóng đá" : "🏸 Cầu lông"}</span>
+            </div>
+            <h3>${v.name}</h3>
+            <div class="address">📍 ${v.address}</div>
+            <div class="venue-meta">
+              <div class="venue-rating">⭐ ${v.rating} <span style="color:var(--text-muted);font-weight:400;font-size:12px">(${v.total_reviews})</span></div>
+              <div style="font-size:12px;color:var(--text-sec)">🕐 ${v.open_time} - ${v.close_time}</div>
+            </div>
+          </div>
+        </div>
+      `,
+          )
+          .join("");
+      }
+
+      function filterSport(sport) {
+        currentSport = sport;
+        document
+          .querySelectorAll(".chip")
+          .forEach((c) => c.classList.remove("active"));
+        event.target.classList.add("active");
+        const filtered = sport
+          ? allVenues.filter((v) => v.sport_type === sport)
+          : allVenues;
+        renderVenues(filtered);
+      }
+
+      function searchVenues() {
+        const q = document.getElementById("searchInput").value.toLowerCase();
+        let filtered = allVenues.filter(
+          (v) =>
+            v.name.toLowerCase().includes(q) ||
+            v.address.toLowerCase().includes(q),
+        );
+        if (currentSport)
+          filtered = filtered.filter((v) => v.sport_type === currentSport);
+        renderVenues(filtered);
+      }
+
+      loadVenues();
+    </script>
+  </body>
+</html>

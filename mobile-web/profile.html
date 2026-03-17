@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>SportBooker - Hồ sơ</title>
+    <link rel="stylesheet" href="css/mobile.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-top">
+        <div class="header-logo">👤 Hồ sơ</div>
+        <button class="header-btn" onclick="logoutUser()">🚪</button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <!-- Profile Header -->
+      <div class="profile-header fade-in" id="profileHeader">
+        <div class="loading-spinner"></div>
+      </div>
+
+      <!-- Booking History -->
+      <div class="section-title mt-4">
+        <span>📋 Lịch sử đặt sân</span>
+      </div>
+      <div id="bookingHistory">
+        <div class="loading-spinner"></div>
+      </div>
+    </div>
+
+    <nav class="bottom-nav">
+      <a href="/home.html" class="nav-tab"
+        ><span class="icon">🏠</span><span>Trang chủ</span></a
+      >
+      <a href="/community.html" class="nav-tab"
+        ><span class="icon">🤝</span><span>Ghép kèo</span></a
+      >
+      <a href="/chat.html" class="nav-tab"
+        ><span class="icon">💬</span><span>Chat</span></a
+      >
+      <a href="/profile.html" class="nav-tab active"
+        ><span class="icon">👤</span><span>Hồ sơ</span></a
+      >
+    </nav>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/index.html";
+
+      async function loadProfile() {
+        try {
+          const user = await api.get("/auth/me");
+          const bookings = await api.get("/bookings/my");
+
+          const completedCount = bookings.filter(
+            (b) => b.status === "COMPLETED" || b.status === "PAID",
+          ).length;
+          const totalSpent = bookings.reduce(
+            (sum, b) => (b.status !== "CANCELLED" ? sum + b.total_price : sum),
+            0,
+          );
+
+          document.getElementById("profileHeader").innerHTML = `
+          <div class="profile-avatar">${user.full_name?.charAt(0) || "?"}</div>
+          <h2>${user.full_name}</h2>
+          <p>${user.email} ${user.phone ? "• " + user.phone : ""}</p>
+          <div class="profile-stats">
+            <div class="profile-stat">
+              <div class="value">${completedCount}</div>
+              <div class="label">Lần đặt sân</div>
+            </div>
+            <div class="profile-stat">
+              <div class="value">${bookings.length}</div>
+              <div class="label">Tổng đơn</div>
+            </div>
+          </div>
+        `;
+
+          renderBookings(bookings);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      function renderBookings(bookings) {
+        const el = document.getElementById("bookingHistory");
+
+        if (bookings.length === 0) {
+          el.innerHTML =
+            '<div style="text-align:center;padding:40px;color:var(--text-muted)"><p>Chưa có lịch sử đặt sân</p></div>';
+          return;
+        }
+
+        el.innerHTML = bookings
+          .map(
+            (b) => `
+        <div class="booking-card fade-in">
+          <div class="booking-card-header">
+            <div>
+              <h4>${b.facility_id?.name || "N/A"}</h4>
+              <p class="text-muted" style="font-size:12px;margin-top:2px">${b.pitch_id?.pitch_name || ""}</p>
+            </div>
+            ${statusBadge(b.status)}
+          </div>
+          <div class="booking-detail">📅 <span>${formatDate(b.booking_date)}</span></div>
+          <div class="booking-detail">🕐 <span>${b.start_time} - ${b.end_time}</span></div>
+          <div class="booking-detail">💰 <span style="color:var(--accent);font-weight:600">${formatVND(b.total_price)}</span></div>
+          <div class="booking-detail">💳 <span>${b.payment_method === "CASH" ? "💵 Tiền mặt" : b.payment_method === "VNPAY" ? "🏦 VNPay" : "📱 MoMo"}</span></div>
+          ${
+            b.qr_code
+              ? `
+            <div class="booking-qr">
+              <p style="font-size:12px;color:var(--text-muted);margin-bottom:8px">Mã QR đặt sân</p>
+              <img src="${b.qr_code}" alt="QR Code">
+            </div>
+          `
+              : ""
+          }
+        </div>
+      `,
+          )
+          .join("");
+      }
+
+      function logoutUser() {
+        api.clearAuth();
+        window.location.href = "/index.html";
+      }
+
+      loadProfile();
+    </script>
+  </body>
+</html>

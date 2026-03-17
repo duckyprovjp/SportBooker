@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SportBooker Admin - Quản lý Sân con</title>
+    <link rel="stylesheet" href="css/admin.css" />
+  </head>
+  <body>
+    <div class="admin-layout">
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <div class="icon">🏟️</div>
+          <h2>SportBooker</h2>
+        </div>
+        <nav class="sidebar-nav">
+          <div class="nav-section-title">TỔNG QUAN</div>
+          <a href="dashboard.html" class="nav-item"
+            ><span class="icon">📊</span> Dashboard</a
+          >
+          <div class="nav-section-title">QUẢN LÝ</div>
+          <a href="facilities.html" class="nav-item"
+            ><span class="icon">🏟️</span> Cụm sân</a
+          >
+          <a href="pitches.html" class="nav-item active"
+            ><span class="icon">⚽</span> Sân con</a
+          >
+          <a href="bookings.html" class="nav-item"
+            ><span class="icon">📋</span> Đặt sân</a
+          >
+        </nav>
+        <div class="sidebar-footer">
+          <div class="user-info" id="userInfo"></div>
+          <button
+            class="btn btn-outline btn-sm btn-block mt-3"
+            onclick="logout()"
+          >
+            🚪 Đăng xuất
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>⚽ Quản lý Sân con & Giá</h1>
+            <p>Thiết lập sân nhỏ, giá giờ thường và giờ vàng</p>
+          </div>
+          <button class="btn btn-primary" onclick="openModal()">
+            ➕ Thêm sân con
+          </button>
+        </div>
+
+        <!-- Filter by facility -->
+        <div class="flex gap-3 mb-4">
+          <select
+            id="facilityFilter"
+            class="form-group"
+            style="
+              padding: 10px 16px;
+              background: var(--bg-input);
+              border: 1px solid var(--border);
+              border-radius: 8px;
+              color: white;
+              font-family: Inter;
+              min-width: 250px;
+            "
+            onchange="loadPitches()"
+          >
+            <option value="">Tất cả cụm sân</option>
+          </select>
+        </div>
+
+        <div class="table-card">
+          <div class="table-header">
+            <h3>Danh sách sân con</h3>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Tên sân</th>
+                <th>Cụm sân</th>
+                <th>Loại</th>
+                <th>Giá/Giờ</th>
+                <th>Giá giờ vàng</th>
+                <th>Giờ vàng</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="pitchTableBody">
+              <tr>
+                <td colspan="8"><div class="loading-spinner"></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal-overlay" id="pitchModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="modalTitle">Thêm sân con</h2>
+          <button class="modal-close" onclick="closeModal()">✕</button>
+        </div>
+        <form id="pitchForm">
+          <input type="hidden" id="pitchId" />
+          <div class="form-group">
+            <label>Cụm sân *</label>
+            <select id="pfacility" required>
+              <option value="">Chọn cụm sân</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Tên sân con *</label>
+            <input type="text" id="pname" placeholder="VD: Sân 5A" required />
+          </div>
+          <div class="form-group">
+            <label>Loại</label>
+            <input
+              type="text"
+              id="ptype"
+              placeholder="VD: standard, premium, 7-a-side"
+              value="standard"
+            />
+          </div>
+          <div class="flex gap-3">
+            <div class="form-group" style="flex: 1">
+              <label>Giá/Giờ (VNĐ) *</label>
+              <input type="number" id="pprice" placeholder="300000" required />
+            </div>
+            <div class="form-group" style="flex: 1">
+              <label>Giá giờ vàng (VNĐ)</label>
+              <input type="number" id="ppeakprice" placeholder="450000" />
+            </div>
+          </div>
+          <div class="flex gap-3">
+            <div class="form-group" style="flex: 1">
+              <label>Giờ vàng bắt đầu</label>
+              <input type="text" id="ppeakstart" value="17:00" />
+            </div>
+            <div class="form-group" style="flex: 1">
+              <label>Giờ vàng kết thúc</label>
+              <input type="text" id="ppeakend" value="20:00" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-outline"
+              onclick="closeModal()"
+            >
+              Hủy
+            </button>
+            <button type="submit" class="btn btn-primary">💾 Lưu</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/admin/index.html";
+      updateUserInfo();
+
+      let allFacilities = [];
+
+      async function loadFacilityOptions() {
+        allFacilities = await api.get("/facilities/owner/me");
+        const filterEl = document.getElementById("facilityFilter");
+        const modalEl = document.getElementById("pfacility");
+
+        allFacilities.forEach((f) => {
+          filterEl.innerHTML += `<option value="${f._id}">${f.name}</option>`;
+          modalEl.innerHTML += `<option value="${f._id}">${f.name}</option>`;
+        });
+      }
+
+      async function loadPitches() {
+        const facilityId = document.getElementById("facilityFilter").value;
+        try {
+          const url = facilityId
+            ? `/pitches?facility_id=${facilityId}`
+            : "/pitches";
+          let pitches = await api.get(url);
+
+          // Filter to only show pitches belonging to owner's facilities
+          const facilityIds = allFacilities.map((f) => f._id);
+          pitches = pitches.filter((p) =>
+            facilityIds.includes(p.facility_id?._id || p.facility_id),
+          );
+
+          const tbody = document.getElementById("pitchTableBody");
+          if (pitches.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="8"><div class="no-data"><div class="icon">⚽</div><h3>Chưa có sân con</h3><p>Nhấn "Thêm sân con" để tạo</p></div></td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = pitches
+            .map(
+              (p) => `
+          <tr>
+            <td><strong>${p.pitch_name}</strong></td>
+            <td>${p.facility_id?.name || "N/A"}</td>
+            <td><span class="badge" style="background:rgba(108,92,231,0.15);color:var(--primary-light)">${p.pitch_type || "standard"}</span></td>
+            <td>${formatVND(p.price_per_hour)}</td>
+            <td class="text-warning">${p.peak_price_per_hour ? formatVND(p.peak_price_per_hour) : "--"}</td>
+            <td>${p.peak_start_time} - ${p.peak_end_time}</td>
+            <td>${p.is_active ? '<span class="badge badge-paid">Hoạt động</span>' : '<span class="badge badge-cancelled">Tạm ẩn</span>'}</td>
+            <td>
+              <div class="flex gap-2">
+                <button class="btn btn-outline btn-sm" onclick="editPitch('${p._id}')">✏️</button>
+                <button class="btn btn-danger btn-sm" onclick="deletePitch('${p._id}')">🗑️</button>
+              </div>
+            </td>
+          </tr>
+        `,
+            )
+            .join("");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      let allPitches = [];
+
+      function openModal(pitch = null) {
+        document.getElementById("modalTitle").textContent = pitch
+          ? "Chỉnh sửa sân"
+          : "Thêm sân con";
+        document.getElementById("pitchId").value = pitch?._id || "";
+        document.getElementById("pfacility").value =
+          pitch?.facility_id?._id || pitch?.facility_id || "";
+        document.getElementById("pname").value = pitch?.pitch_name || "";
+        document.getElementById("ptype").value =
+          pitch?.pitch_type || "standard";
+        document.getElementById("pprice").value = pitch?.price_per_hour || "";
+        document.getElementById("ppeakprice").value =
+          pitch?.peak_price_per_hour || "";
+        document.getElementById("ppeakstart").value =
+          pitch?.peak_start_time || "17:00";
+        document.getElementById("ppeakend").value =
+          pitch?.peak_end_time || "20:00";
+        document.getElementById("pitchModal").classList.add("active");
+      }
+
+      function closeModal() {
+        document.getElementById("pitchModal").classList.remove("active");
+      }
+
+      async function editPitch(id) {
+        try {
+          const pitch = await api.get(`/pitches/${id}`);
+          openModal(pitch);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      async function deletePitch(id) {
+        if (!confirm("Bạn có chắc muốn xóa sân này?")) return;
+        try {
+          await api.delete(`/pitches/${id}`);
+          showToast("Đã xóa sân");
+          loadPitches();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      document
+        .getElementById("pitchForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const id = document.getElementById("pitchId").value;
+          const body = {
+            facility_id: document.getElementById("pfacility").value,
+            pitch_name: document.getElementById("pname").value,
+            pitch_type: document.getElementById("ptype").value,
+            price_per_hour: Number(document.getElementById("pprice").value),
+            peak_price_per_hour:
+              Number(document.getElementById("ppeakprice").value) || 0,
+            peak_start_time: document.getElementById("ppeakstart").value,
+            peak_end_time: document.getElementById("ppeakend").value,
+          };
+
+          try {
+            if (id) {
+              await api.put(`/pitches/${id}`, body);
+              showToast("Cập nhật thành công");
+            } else {
+              await api.post("/pitches", body);
+              showToast("Thêm sân thành công");
+            }
+            closeModal();
+            loadPitches();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+
+      loadFacilityOptions().then(() => loadPitches());
+    </script>
+  </body>
+</html>

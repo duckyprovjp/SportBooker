@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SportBooker Admin - Dashboard</title>
+    <link rel="stylesheet" href="css/admin.css" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  </head>
+  <body>
+    <div class="admin-layout">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <div class="icon">🏟️</div>
+          <h2>SportBooker</h2>
+        </div>
+        <nav class="sidebar-nav">
+          <div class="nav-section-title">TỔNG QUAN</div>
+          <a href="dashboard.html" class="nav-item active">
+            <span class="icon">📊</span> Dashboard
+          </a>
+          <div class="nav-section-title">QUẢN LÝ</div>
+          <a href="facilities.html" class="nav-item">
+            <span class="icon">🏟️</span> Cụm sân
+          </a>
+          <a href="pitches.html" class="nav-item">
+            <span class="icon">⚽</span> Sân con
+          </a>
+          <a href="bookings.html" class="nav-item">
+            <span class="icon">📋</span> Đặt sân
+          </a>
+        </nav>
+        <div class="sidebar-footer">
+          <div class="user-info" id="userInfo"></div>
+          <button
+            class="btn btn-outline btn-sm btn-block mt-3"
+            onclick="logout()"
+          >
+            🚪 Đăng xuất
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>📊 Dashboard</h1>
+            <p>Tổng quan hoạt động sân thể thao của bạn</p>
+          </div>
+        </div>
+
+        <!-- Stats Cards -->
+        <div class="stats-grid" id="statsCards">
+          <div class="stat-card revenue">
+            <div class="stat-icon">💰</div>
+            <div class="stat-value" id="totalRevenue">--</div>
+            <div class="stat-label">Tổng doanh thu</div>
+          </div>
+          <div class="stat-card bookings">
+            <div class="stat-icon">📋</div>
+            <div class="stat-value" id="totalBookings">--</div>
+            <div class="stat-label">Tổng đơn đặt sân</div>
+          </div>
+          <div class="stat-card pending">
+            <div class="stat-icon">⏳</div>
+            <div class="stat-value" id="pendingBookings">--</div>
+            <div class="stat-label">Đơn chờ duyệt</div>
+          </div>
+          <div class="stat-card facilities">
+            <div class="stat-icon">🏟️</div>
+            <div class="stat-value" id="totalFacilities">--</div>
+            <div class="stat-label">Số cụm sân</div>
+          </div>
+        </div>
+
+        <!-- Charts -->
+        <div class="chart-grid">
+          <div class="chart-card">
+            <h3>
+              📈 Doanh thu 30 ngày gần nhất
+              <span
+                class="badge"
+                style="
+                  background: rgba(108, 92, 231, 0.15);
+                  color: var(--primary-light);
+                "
+                >VNĐ</span
+              >
+            </h3>
+            <canvas id="revenueChart" height="100"></canvas>
+          </div>
+          <div class="chart-card">
+            <h3>🕐 Giờ cao điểm</h3>
+            <canvas id="peakChart" height="200"></canvas>
+          </div>
+        </div>
+
+        <!-- Monthly Revenue -->
+        <div class="chart-card mb-4">
+          <h3>📅 Doanh thu theo tháng</h3>
+          <canvas id="monthlyChart" height="80"></canvas>
+        </div>
+      </main>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/admin/index.html";
+      updateUserInfo();
+
+      async function loadDashboard() {
+        try {
+          const stats = await api.get("/dashboard/stats");
+
+          document.getElementById("totalRevenue").textContent = formatVND(
+            stats.totalRevenue,
+          );
+          document.getElementById("totalBookings").textContent =
+            stats.totalBookings;
+          document.getElementById("pendingBookings").textContent =
+            stats.pendingBookings;
+          document.getElementById("totalFacilities").textContent =
+            stats.totalFacilities;
+
+          // Revenue Chart
+          const revenueCtx = document
+            .getElementById("revenueChart")
+            .getContext("2d");
+          new Chart(revenueCtx, {
+            type: "line",
+            data: {
+              labels: stats.revenueByDay.map((d) => d._id.slice(5)),
+              datasets: [
+                {
+                  label: "Doanh thu",
+                  data: stats.revenueByDay.map((d) => d.revenue),
+                  borderColor: "#6C5CE7",
+                  backgroundColor: "rgba(108, 92, 231, 0.1)",
+                  fill: true,
+                  tension: 0.4,
+                  borderWidth: 2,
+                  pointRadius: 4,
+                  pointBackgroundColor: "#6C5CE7",
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  callbacks: {
+                    label: (ctx) => formatVND(ctx.parsed.y),
+                  },
+                },
+              },
+              scales: {
+                x: {
+                  grid: { color: "rgba(255,255,255,0.05)" },
+                  ticks: { color: "#a0a0c0" },
+                },
+                y: {
+                  grid: { color: "rgba(255,255,255,0.05)" },
+                  ticks: { color: "#a0a0c0", callback: (v) => formatVND(v) },
+                },
+              },
+            },
+          });
+
+          // Peak Hours Chart
+          const peakCtx = document.getElementById("peakChart").getContext("2d");
+          const peakLabels = stats.peakHours.map((p) => p._id);
+          const peakData = stats.peakHours.map((p) => p.count);
+          new Chart(peakCtx, {
+            type: "doughnut",
+            data: {
+              labels: peakLabels,
+              datasets: [
+                {
+                  data: peakData,
+                  backgroundColor: [
+                    "#6C5CE7",
+                    "#00cec9",
+                    "#00b894",
+                    "#fdcb6e",
+                    "#e17055",
+                    "#74b9ff",
+                    "#a29bfe",
+                    "#55efc4",
+                  ],
+                  borderColor: "#12122a",
+                  borderWidth: 3,
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              plugins: {
+                legend: {
+                  position: "bottom",
+                  labels: { color: "#a0a0c0", padding: 12, font: { size: 11 } },
+                },
+              },
+            },
+          });
+
+          // Monthly Revenue
+          const monthlyCtx = document
+            .getElementById("monthlyChart")
+            .getContext("2d");
+          new Chart(monthlyCtx, {
+            type: "bar",
+            data: {
+              labels: stats.revenueByMonth.map((m) => m._id),
+              datasets: [
+                {
+                  label: "Doanh thu",
+                  data: stats.revenueByMonth.map((m) => m.revenue),
+                  backgroundColor: "rgba(0, 206, 201, 0.6)",
+                  borderColor: "#00cec9",
+                  borderWidth: 1,
+                  borderRadius: 6,
+                },
+                {
+                  label: "Số đơn",
+                  data: stats.revenueByMonth.map((m) => m.count),
+                  backgroundColor: "rgba(108, 92, 231, 0.6)",
+                  borderColor: "#6C5CE7",
+                  borderWidth: 1,
+                  borderRadius: 6,
+                  yAxisID: "y1",
+                },
+              ],
+            },
+            options: {
+              responsive: true,
+              plugins: {
+                legend: { labels: { color: "#a0a0c0" } },
+              },
+              scales: {
+                x: {
+                  grid: { color: "rgba(255,255,255,0.05)" },
+                  ticks: { color: "#a0a0c0" },
+                },
+                y: {
+                  grid: { color: "rgba(255,255,255,0.05)" },
+                  ticks: { color: "#a0a0c0", callback: (v) => formatVND(v) },
+                },
+                y1: {
+                  position: "right",
+                  grid: { display: false },
+                  ticks: { color: "#a0a0c0" },
+                },
+              },
+            },
+          });
+        } catch (err) {
+          showToast("Lỗi tải dữ liệu: " + err.message, "error");
+        }
+      }
+
+      loadDashboard();
+    </script>
+  </body>
+</html>

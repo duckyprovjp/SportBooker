@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>SportBooker - Chi tiết sân</title>
+    <link rel="stylesheet" href="css/mobile.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-top">
+        <a href="/home.html" class="header-btn" style="text-decoration: none"
+          >←</a
+        >
+        <span style="font-weight: 600" id="headerTitle">Chi tiết sân</span>
+        <div></div>
+      </div>
+    </header>
+
+    <div class="page-content" id="venueContent">
+      <div class="loading-spinner"></div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div class="payment-modal" id="paymentModal">
+      <header
+        class="app-header"
+        style="position: static; margin: -20px -20px 20px"
+      >
+        <div class="header-top">
+          <button
+            class="header-btn"
+            onclick="closePayment()"
+            style="border: none; background: var(--bg-card)"
+          >
+            ←
+          </button>
+          <span style="font-weight: 600">Thanh toán</span>
+          <div></div>
+        </div>
+      </header>
+
+      <div style="flex: 1; overflow-y: auto">
+        <div
+          style="
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+          "
+        >
+          <h3 style="margin-bottom: 16px">📋 Thông tin đặt sân</h3>
+          <div id="bookingSummary"></div>
+        </div>
+
+        <h3 style="margin-bottom: 12px">💳 Phương thức thanh toán</h3>
+        <div class="payment-method">
+          <div
+            class="payment-option selected"
+            onclick="selectPayment(this, 'CASH')"
+          >
+            <div class="icon">💵</div>
+            <div class="name">Tiền mặt</div>
+          </div>
+          <div class="payment-option" onclick="selectPayment(this, 'VNPAY')">
+            <div class="icon">🏦</div>
+            <div class="name">VNPay</div>
+          </div>
+          <div class="payment-option" onclick="selectPayment(this, 'MOMO')">
+            <div class="icon">📱</div>
+            <div class="name">MoMo</div>
+          </div>
+        </div>
+
+        <div id="paymentSimulation" style="display: none">
+          <div
+            style="
+              background: var(--bg-card);
+              border: 1px solid var(--border);
+              border-radius: 16px;
+              padding: 24px;
+              text-align: center;
+            "
+          >
+            <div style="font-size: 48px; margin-bottom: 16px">📱</div>
+            <h3 style="margin-bottom: 8px" id="paySimTitle">
+              Quét mã để thanh toán
+            </h3>
+            <p class="text-muted" style="font-size: 13px; margin-bottom: 16px">
+              Mô phỏng thanh toán sandbox
+            </p>
+            <div
+              style="
+                background: white;
+                padding: 20px;
+                border-radius: 12px;
+                display: inline-block;
+              "
+            >
+              <div
+                style="
+                  width: 150px;
+                  height: 150px;
+                  background: #f0f0f0;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  font-size: 12px;
+                  color: #333;
+                "
+              >
+                QR Code<br />Sandbox
+              </div>
+            </div>
+            <button
+              class="btn btn-success btn-block mt-4"
+              onclick="confirmPayment()"
+            >
+              ✅ Xác nhận thanh toán
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <button
+        class="btn btn-primary btn-block btn-lg"
+        id="payBtn"
+        onclick="processPayment()"
+      >
+        Thanh toán cọc
+      </button>
+    </div>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+      <a href="/home.html" class="nav-tab active"
+        ><span class="icon">🏠</span><span>Trang chủ</span></a
+      >
+      <a href="/community.html" class="nav-tab"
+        ><span class="icon">🤝</span><span>Ghép kèo</span></a
+      >
+      <a href="/chat.html" class="nav-tab"
+        ><span class="icon">💬</span><span>Chat</span></a
+      >
+      <a href="/profile.html" class="nav-tab"
+        ><span class="icon">👤</span><span>Hồ sơ</span></a
+      >
+    </nav>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/index.html";
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const facilityId = urlParams.get("id");
+      let facility = null;
+      let pitches = [];
+      let selectedPitch = null;
+      let selectedSlots = [];
+      let selectedDate = new Date().toISOString().split("T")[0];
+      let paymentMethod = "CASH";
+
+      async function loadVenueDetail() {
+        try {
+          facility = await api.get(`/facilities/${facilityId}`);
+          pitches = await api.get(`/pitches?facility_id=${facilityId}`);
+          renderDetail();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      function renderDetail() {
+        document.getElementById("headerTitle").textContent = facility.name;
+        const content = document.getElementById("venueContent");
+
+        content.innerHTML = `
+        <!-- Image Gallery -->
+        <div class="gallery">
+          ${facility.images.map((img) => `<img src="${img}" alt="${facility.name}">`).join("")}
+        </div>
+
+        <!-- Info -->
+        <h2 style="font-size:22px;font-weight:700;margin-bottom:8px">${facility.name}</h2>
+        <p class="text-muted mb-3" style="font-size:14px">📍 ${facility.address}</p>
+        <div style="display:flex;gap:16px;margin-bottom:16px">
+          <span class="venue-badge ${facility.sport_type.toLowerCase()}">${facility.sport_type === "FOOTBALL" ? "⚽ Bóng đá" : "🏸 Cầu lông"}</span>
+          <span style="color:var(--warning);font-weight:600">⭐ ${facility.rating} (${facility.total_reviews} đánh giá)</span>
+        </div>
+        <p style="font-size:14px;line-height:1.7;color:var(--text-sec);margin-bottom:20px">${facility.description}</p>
+        <div style="display:flex;gap:16px;margin-bottom:24px;font-size:13px;color:var(--text-sec)">
+          <span>🕐 ${facility.open_time} - ${facility.close_time}</span>
+          <span>📞 ${facility.phone}</span>
+        </div>
+
+        <!-- Select Pitch -->
+        <h3 style="margin-bottom:12px">🏟️ Chọn sân</h3>
+        <div class="filter-chips mb-4">
+          ${pitches
+            .map(
+              (p, i) => `
+            <div class="chip ${i === 0 ? "active" : ""}" onclick="selectPitchTab(${i})">${p.pitch_name} - ${formatVND(p.price_per_hour)}/h</div>
+          `,
+            )
+            .join("")}
+        </div>
+
+        <!-- Select Date -->
+        <h3 style="margin-bottom:12px">📅 Chọn ngày</h3>
+        <div class="form-group mb-4">
+          <input type="date" id="dateInput" value="${selectedDate}" min="${selectedDate}" onchange="changeDate(this.value)">
+        </div>
+
+        <!-- Time Slots -->
+        <h3 style="margin-bottom:12px">🕐 Chọn khung giờ</h3>
+        <div id="slotsGrid" class="time-slots-grid">
+          <div class="loading-spinner" style="grid-column:1/-1"></div>
+        </div>
+
+        <!-- Book Button -->
+        <button class="btn btn-primary btn-block btn-lg mt-4" id="bookBtn" onclick="openPayment()" disabled>
+          Đặt sân ngay
+        </button>
+      `;
+
+        if (pitches.length > 0) {
+          selectedPitch = pitches[0];
+          loadSlots();
+        }
+      }
+
+      function selectPitchTab(index) {
+        selectedPitch = pitches[index];
+        selectedSlots = [];
+        document
+          .querySelectorAll(".filter-chips .chip")
+          .forEach((c, i) => c.classList.toggle("active", i === index));
+        loadSlots();
+      }
+
+      function changeDate(date) {
+        selectedDate = date;
+        selectedSlots = [];
+        loadSlots();
+      }
+
+      async function loadSlots() {
+        if (!selectedPitch) return;
+        try {
+          const slots = await api.get(
+            `/bookings/slots?pitch_id=${selectedPitch._id}&date=${selectedDate}`,
+          );
+          renderSlots(slots);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      function renderSlots(slots) {
+        const grid = document.getElementById("slotsGrid");
+        grid.innerHTML = slots
+          .map(
+            (s) => `
+        <div class="slot ${!s.available ? "booked" : ""} ${s.is_peak ? "peak" : ""} ${selectedSlots.includes(s.time) ? "selected" : ""}"
+             onclick="toggleSlot('${s.time}', '${s.end_time}', ${s.price}, ${s.available})">
+          <div class="time">${s.time}</div>
+          <div class="price">${formatVND(s.price)}</div>
+          ${!s.available ? '<div style="font-size:10px;color:var(--danger)">Đã đặt</div>' : ""}
+          ${s.is_peak && s.available ? '<div style="font-size:10px;color:var(--warning)">Giờ vàng</div>' : ""}
+        </div>
+      `,
+          )
+          .join("");
+        updateBookBtn();
+      }
+
+      function toggleSlot(time, endTime, price, available) {
+        if (!available) return;
+        const idx = selectedSlots.indexOf(time);
+        if (idx > -1) selectedSlots.splice(idx, 1);
+        else selectedSlots.push(time);
+        selectedSlots.sort();
+
+        document.querySelectorAll(".slot").forEach((el) => {
+          const t = el.querySelector(".time").textContent;
+          el.classList.toggle("selected", selectedSlots.includes(t));
+        });
+        updateBookBtn();
+      }
+
+      function updateBookBtn() {
+        const btn = document.getElementById("bookBtn");
+        if (selectedSlots.length > 0) {
+          btn.disabled = false;
+          btn.textContent = `Đặt sân ngay (${selectedSlots.length} giờ)`;
+        } else {
+          btn.disabled = true;
+          btn.textContent = "Chọn khung giờ để đặt sân";
+        }
+      }
+
+      function openPayment() {
+        if (selectedSlots.length === 0) return;
+        const startTime = selectedSlots[0];
+        const lastSlotHour = parseInt(
+          selectedSlots[selectedSlots.length - 1].split(":")[0],
+        );
+        const endTime = `${(lastSlotHour + 1).toString().padStart(2, "0")}:00`;
+
+        // Calculate total
+        let total = 0;
+        selectedSlots.forEach((s) => {
+          const h = parseInt(s.split(":")[0]);
+          const peakStart = parseInt(
+            selectedPitch.peak_start_time.split(":")[0],
+          );
+          const peakEnd = parseInt(selectedPitch.peak_end_time.split(":")[0]);
+          if (
+            h >= peakStart &&
+            h < peakEnd &&
+            selectedPitch.peak_price_per_hour
+          ) {
+            total += selectedPitch.peak_price_per_hour;
+          } else {
+            total += selectedPitch.price_per_hour;
+          }
+        });
+        const deposit = Math.round(total * 0.3);
+
+        document.getElementById("bookingSummary").innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span class="text-muted">Sân:</span><strong>${selectedPitch.pitch_name}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span class="text-muted">Ngày:</span><strong>${selectedDate}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span class="text-muted">Giờ:</span><strong>${startTime} - ${endTime}</strong></div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span class="text-muted">Tổng tiền:</span><strong style="color:var(--accent)">${formatVND(total)}</strong></div>
+        <div style="display:flex;justify-content:space-between;border-top:1px dashed var(--border);padding-top:8px"><span class="text-muted">Tiền cọc (30%):</span><strong style="color:var(--warning)">${formatVND(deposit)}</strong></div>
+      `;
+
+        document.getElementById("payBtn").textContent =
+          `Thanh toán ${formatVND(deposit)}`;
+        document.getElementById("paymentModal").classList.add("active");
+      }
+
+      function closePayment() {
+        document.getElementById("paymentModal").classList.remove("active");
+        document.getElementById("paymentSimulation").style.display = "none";
+      }
+
+      function selectPayment(el, method) {
+        paymentMethod = method;
+        document
+          .querySelectorAll(".payment-option")
+          .forEach((o) => o.classList.remove("selected"));
+        el.classList.add("selected");
+      }
+
+      async function processPayment() {
+        if (paymentMethod !== "CASH") {
+          document.getElementById("paySimTitle").textContent =
+            paymentMethod === "VNPAY"
+              ? "🏦 Thanh toán VNPay"
+              : "📱 Thanh toán MoMo";
+          document.getElementById("paymentSimulation").style.display = "block";
+          document.getElementById("payBtn").style.display = "none";
+          return;
+        }
+        await createBooking();
+      }
+
+      async function confirmPayment() {
+        await createBooking();
+      }
+
+      async function createBooking() {
+        const startTime = selectedSlots[0];
+        const lastSlotHour = parseInt(
+          selectedSlots[selectedSlots.length - 1].split(":")[0],
+        );
+        const endTime = `${(lastSlotHour + 1).toString().padStart(2, "0")}:00`;
+
+        try {
+          const booking = await api.post("/bookings", {
+            pitch_id: selectedPitch._id,
+            booking_date: selectedDate,
+            start_time: startTime,
+            end_time: endTime,
+            payment_method: paymentMethod,
+          });
+
+          showToast("Đặt sân thành công! 🎉");
+          closePayment();
+          setTimeout(() => (window.location.href = "/profile.html"), 1500);
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      loadVenueDetail();
+    </script>
+  </body>
+</html>

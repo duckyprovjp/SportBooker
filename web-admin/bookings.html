@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SportBooker Admin - Quản lý Đặt sân</title>
+    <link rel="stylesheet" href="css/admin.css" />
+  </head>
+  <body>
+    <div class="admin-layout">
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <div class="icon">🏟️</div>
+          <h2>SportBooker</h2>
+        </div>
+        <nav class="sidebar-nav">
+          <div class="nav-section-title">TỔNG QUAN</div>
+          <a href="dashboard.html" class="nav-item"
+            ><span class="icon">📊</span> Dashboard</a
+          >
+          <div class="nav-section-title">QUẢN LÝ</div>
+          <a href="facilities.html" class="nav-item"
+            ><span class="icon">🏟️</span> Cụm sân</a
+          >
+          <a href="pitches.html" class="nav-item"
+            ><span class="icon">⚽</span> Sân con</a
+          >
+          <a href="bookings.html" class="nav-item active"
+            ><span class="icon">📋</span> Đặt sân</a
+          >
+        </nav>
+        <div class="sidebar-footer">
+          <div class="user-info" id="userInfo"></div>
+          <button
+            class="btn btn-outline btn-sm btn-block mt-3"
+            onclick="logout()"
+          >
+            🚪 Đăng xuất
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>📋 Quản lý Đặt sân</h1>
+            <p>Xem, duyệt, hủy đơn đặt sân của khách hàng</p>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="flex gap-3 mb-4" style="flex-wrap: wrap">
+          <div class="tabs" id="statusTabs">
+            <button class="tab active" onclick="filterByStatus('')">
+              Tất cả
+            </button>
+            <button class="tab" onclick="filterByStatus('PENDING')">
+              ⏳ Chờ duyệt
+            </button>
+            <button class="tab" onclick="filterByStatus('PAID')">
+              💰 Đã TT
+            </button>
+            <button class="tab" onclick="filterByStatus('COMPLETED')">
+              ✅ Hoàn thành
+            </button>
+            <button class="tab" onclick="filterByStatus('CANCELLED')">
+              ❌ Đã hủy
+            </button>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="table-header">
+            <h3 id="tableTitle">Tất cả đơn đặt sân</h3>
+            <div class="table-actions">
+              <div class="search-box">
+                <span>🔍</span>
+                <input
+                  type="text"
+                  id="searchInput"
+                  placeholder="Tìm khách hàng..."
+                  oninput="searchBookings()"
+                />
+              </div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Khách hàng</th>
+                <th>Sân</th>
+                <th>Cụm sân</th>
+                <th>Ngày</th>
+                <th>Giờ</th>
+                <th>Tổng tiền</th>
+                <th>Cọc</th>
+                <th>TT</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="bookingTableBody">
+              <tr>
+                <td colspan="10"><div class="loading-spinner"></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/admin/index.html";
+      updateUserInfo();
+
+      let allBookings = [];
+      let currentStatus = "";
+
+      async function loadBookings() {
+        try {
+          allBookings = await api.get("/bookings/owner");
+          renderBookings(allBookings);
+        } catch (err) {
+          showToast("Lỗi: " + err.message, "error");
+        }
+      }
+
+      function renderBookings(bookings) {
+        const tbody = document.getElementById("bookingTableBody");
+        if (bookings.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="10"><div class="no-data"><div class="icon">📋</div><h3>Không có đơn nào</h3></div></td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = bookings
+          .map((b) => {
+            const paymentIcons = { CASH: "💵", VNPAY: "🏦", MOMO: "📱" };
+            let actions = "";
+            if (b.status === "PENDING") {
+              actions = `
+            <button class="btn btn-success btn-sm" onclick="updateStatus('${b._id}','PAID')">✅ Duyệt</button>
+            <button class="btn btn-danger btn-sm" onclick="updateStatus('${b._id}','CANCELLED')">❌ Hủy</button>
+          `;
+            } else if (b.status === "PAID") {
+              actions = `<button class="btn btn-primary btn-sm" onclick="updateStatus('${b._id}','COMPLETED')">🏁 Hoàn thành</button>`;
+            } else {
+              actions = '<span class="text-muted">--</span>';
+            }
+
+            return `
+          <tr>
+            <td>
+              <strong>${b.user_id?.full_name || "N/A"}</strong>
+              <br><small class="text-muted">${b.user_id?.phone || ""}</small>
+            </td>
+            <td>${b.pitch_id?.pitch_name || "N/A"}</td>
+            <td>${b.facility_id?.name || "N/A"}</td>
+            <td>${formatDate(b.booking_date)}</td>
+            <td>${b.start_time} - ${b.end_time}</td>
+            <td><strong>${formatVND(b.total_price)}</strong></td>
+            <td class="text-warning">${formatVND(b.deposit_amount)}</td>
+            <td>${paymentIcons[b.payment_method] || ""} ${b.payment_method}</td>
+            <td>${statusBadge(b.status)}</td>
+            <td><div class="flex gap-2">${actions}</div></td>
+          </tr>
+        `;
+          })
+          .join("");
+      }
+
+      function filterByStatus(status) {
+        currentStatus = status;
+        document
+          .querySelectorAll(".tab")
+          .forEach((t) => t.classList.remove("active"));
+        event.target.classList.add("active");
+
+        const filtered = status
+          ? allBookings.filter((b) => b.status === status)
+          : allBookings;
+        renderBookings(filtered);
+        document.getElementById("tableTitle").textContent = status
+          ? `Đơn ${status}`
+          : "Tất cả đơn đặt sân";
+      }
+
+      function searchBookings() {
+        const q = document.getElementById("searchInput").value.toLowerCase();
+        let filtered = allBookings.filter(
+          (b) =>
+            b.user_id?.full_name?.toLowerCase().includes(q) ||
+            b.user_id?.phone?.includes(q),
+        );
+        if (currentStatus)
+          filtered = filtered.filter((b) => b.status === currentStatus);
+        renderBookings(filtered);
+      }
+
+      async function updateStatus(id, status) {
+        const labels = {
+          PAID: "duyệt",
+          CANCELLED: "hủy",
+          COMPLETED: "hoàn thành",
+        };
+        if (!confirm(`Bạn có chắc muốn ${labels[status]} đơn này?`)) return;
+
+        try {
+          await api.put(`/bookings/${id}/status`, { status });
+          showToast(`Đã ${labels[status]} đơn đặt sân`);
+          loadBookings();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      loadBookings();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>SportBooker - Chat</title>
+    <link rel="stylesheet" href="css/mobile.css" />
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="header-top">
+        <div class="header-logo" id="chatHeader">💬 Tin nhắn</div>
+        <div></div>
+      </div>
+    </header>
+
+    <div class="page-content" id="mainContent">
+      <!-- Conversation List -->
+      <div id="conversationList" class="chat-list">
+        <div class="loading-spinner"></div>
+      </div>
+    </div>
+
+    <!-- Chat Window (hidden initially) -->
+    <div
+      class="page-content"
+      id="chatWindowPage"
+      style="display: none; padding-bottom: 0"
+    >
+      <div class="chat-window">
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="chat-input">
+          <input
+            type="text"
+            id="messageInput"
+            placeholder="Nhập tin nhắn..."
+            onkeypress="if (event.key === 'Enter') sendMessage();"
+          />
+          <button class="send-btn" onclick="sendMessage()">📤</button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="bottom-nav" id="bottomNav">
+      <a href="/home.html" class="nav-tab"
+        ><span class="icon">🏠</span><span>Trang chủ</span></a
+      >
+      <a href="/community.html" class="nav-tab"
+        ><span class="icon">🤝</span><span>Ghép kèo</span></a
+      >
+      <a href="/chat.html" class="nav-tab active"
+        ><span class="icon">💬</span><span>Chat</span></a
+      >
+      <a href="/profile.html" class="nav-tab"
+        ><span class="icon">👤</span><span>Hồ sơ</span></a
+      >
+    </nav>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/index.html";
+
+      const socket = io(window.location.origin);
+      let currentChatUser = null;
+
+      socket.emit("join", api.user._id);
+
+      socket.on("newMessage", (data) => {
+        if (currentChatUser) {
+          appendMessage(data.content, false, data.createdAt);
+        }
+      });
+
+      // Check if opening chat with specific user
+      const urlParams = new URLSearchParams(window.location.search);
+      const targetUser = urlParams.get("user");
+
+      async function loadConversations() {
+        try {
+          const conversations = await api.get("/messages/conversations");
+          const el = document.getElementById("conversationList");
+
+          if (conversations.length === 0) {
+            el.innerHTML =
+              '<div style="text-align:center;padding:60px 20px;color:var(--text-muted)"><div style="font-size:48px;margin-bottom:16px">💬</div><p>Chưa có cuộc trò chuyện nào</p><p style="font-size:12px;margin-top:8px">Nhắn tin từ mục Ghép kèo để bắt đầu</p></div>';
+            return;
+          }
+
+          el.innerHTML = conversations
+            .map(
+              (c) => `
+          <div class="chat-item" onclick="openChat('${c.user._id}', '${c.user.full_name}')">
+            <div class="chat-avatar">${c.user.full_name?.charAt(0) || "?"}</div>
+            <div class="chat-info">
+              <h4>${c.user.full_name}</h4>
+              <p>${c.lastMessage?.content || "..."}</p>
+            </div>
+            <div class="chat-meta">
+              <div class="time">${c.lastMessage ? new Date(c.lastMessage.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : ""}</div>
+              ${c.unreadCount > 0 ? `<div class="unread">${c.unreadCount}</div>` : ""}
+            </div>
+          </div>
+        `,
+            )
+            .join("");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      async function openChat(userId, userName) {
+        currentChatUser = userId;
+        document.getElementById("mainContent").style.display = "none";
+        document.getElementById("chatWindowPage").style.display = "block";
+        document.getElementById("bottomNav").style.display = "none";
+        document.getElementById("chatHeader").innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px">
+          <button onclick="closeChat()" style="background:none;border:none;color:white;font-size:20px;cursor:pointer">←</button>
+          <span>${userName || "Chat"}</span>
+        </div>
+      `;
+
+        try {
+          const messages = await api.get(`/messages/conversation/${userId}`);
+          const el = document.getElementById("chatMessages");
+          el.innerHTML = messages
+            .map(
+              (m) => `
+          <div class="message ${m.sender_id._id === api.user._id || m.sender_id === api.user._id ? "sent" : "received"}">
+            ${m.content}
+            <div class="time">${new Date(m.createdAt).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</div>
+          </div>
+        `,
+            )
+            .join("");
+          el.scrollTop = el.scrollHeight;
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      function closeChat() {
+        currentChatUser = null;
+        document.getElementById("mainContent").style.display = "block";
+        document.getElementById("chatWindowPage").style.display = "none";
+        document.getElementById("bottomNav").style.display = "flex";
+        document.getElementById("chatHeader").innerHTML = "💬 Tin nhắn";
+        loadConversations();
+      }
+
+      async function sendMessage() {
+        const input = document.getElementById("messageInput");
+        const content = input.value.trim();
+        if (!content || !currentChatUser) return;
+
+        input.value = "";
+
+        try {
+          await api.post("/messages", {
+            receiver_id: currentChatUser,
+            content,
+          });
+
+          appendMessage(content, true, new Date());
+
+          socket.emit("sendMessage", {
+            receiver_id: currentChatUser,
+            content,
+            sender: { _id: api.user._id, full_name: api.user.full_name },
+          });
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      function appendMessage(content, isSent, time) {
+        const el = document.getElementById("chatMessages");
+        const div = document.createElement("div");
+        div.className = `message ${isSent ? "sent" : "received"}`;
+        div.innerHTML = `${content}<div class="time">${new Date(time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</div>`;
+        el.appendChild(div);
+        el.scrollTop = el.scrollHeight;
+      }
+
+      if (targetUser) {
+        openChat(targetUser, "...");
+      } else {
+        loadConversations();
+      }
+    </script>
+  </body>
+</html>

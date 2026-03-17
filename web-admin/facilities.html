@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SportBooker Admin - Quản lý Cụm sân</title>
+    <link rel="stylesheet" href="css/admin.css" />
+  </head>
+  <body>
+    <div class="admin-layout">
+      <aside class="sidebar">
+        <div class="sidebar-logo">
+          <div class="icon">🏟️</div>
+          <h2>SportBooker</h2>
+        </div>
+        <nav class="sidebar-nav">
+          <div class="nav-section-title">TỔNG QUAN</div>
+          <a href="dashboard.html" class="nav-item"
+            ><span class="icon">📊</span> Dashboard</a
+          >
+          <div class="nav-section-title">QUẢN LÝ</div>
+          <a href="facilities.html" class="nav-item active"
+            ><span class="icon">🏟️</span> Cụm sân</a
+          >
+          <a href="pitches.html" class="nav-item"
+            ><span class="icon">⚽</span> Sân con</a
+          >
+          <a href="bookings.html" class="nav-item"
+            ><span class="icon">📋</span> Đặt sân</a
+          >
+        </nav>
+        <div class="sidebar-footer">
+          <div class="user-info" id="userInfo"></div>
+          <button
+            class="btn btn-outline btn-sm btn-block mt-3"
+            onclick="logout()"
+          >
+            🚪 Đăng xuất
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <div class="page-header">
+          <div>
+            <h1>🏟️ Quản lý Cụm sân</h1>
+            <p>Thêm, sửa, xóa thông tin cụm sân thể thao</p>
+          </div>
+          <button class="btn btn-primary" onclick="openModal()">
+            ➕ Thêm cụm sân
+          </button>
+        </div>
+
+        <div class="table-card">
+          <div class="table-header">
+            <h3>Danh sách cụm sân</h3>
+            <div class="table-actions">
+              <div class="search-box">
+                <span>🔍</span>
+                <input
+                  type="text"
+                  id="searchInput"
+                  placeholder="Tìm kiếm..."
+                  oninput="filterFacilities()"
+                />
+              </div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Ảnh</th>
+                <th>Tên sân</th>
+                <th>Địa chỉ</th>
+                <th>Môn</th>
+                <th>Đánh giá</th>
+                <th>Giờ mở</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="facilityTableBody">
+              <tr>
+                <td colspan="7"><div class="loading-spinner"></div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal-overlay" id="facilityModal">
+      <div class="modal">
+        <div class="modal-header">
+          <h2 id="modalTitle">Thêm cụm sân</h2>
+          <button class="modal-close" onclick="closeModal()">✕</button>
+        </div>
+        <form id="facilityForm">
+          <input type="hidden" id="facilityId" />
+          <div class="form-group">
+            <label>Tên cụm sân *</label>
+            <input
+              type="text"
+              id="fname"
+              placeholder="VD: Sân Bóng Đá Thành Công"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Địa chỉ *</label>
+            <input
+              type="text"
+              id="faddress"
+              placeholder="VD: 123 Nguyễn Trãi, Thanh Xuân, HN"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label>Môn thể thao *</label>
+            <select id="fsport" required>
+              <option value="FOOTBALL">⚽ Bóng đá</option>
+              <option value="BADMINTON">🏸 Cầu lông</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Mô tả</label>
+            <textarea
+              id="fdesc"
+              rows="3"
+              placeholder="Mô tả chi tiết về sân..."
+            ></textarea>
+          </div>
+          <div class="flex gap-3">
+            <div class="form-group" style="flex: 1">
+              <label>Giờ mở cửa</label>
+              <input type="text" id="fopen" value="06:00" placeholder="06:00" />
+            </div>
+            <div class="form-group" style="flex: 1">
+              <label>Giờ đóng cửa</label>
+              <input
+                type="text"
+                id="fclose"
+                value="23:00"
+                placeholder="23:00"
+              />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Số điện thoại</label>
+            <input type="text" id="fphone" placeholder="0901xxxxx" />
+          </div>
+          <div class="form-group">
+            <label>Link ảnh (cách nhau bởi dấu phẩy)</label>
+            <input
+              type="text"
+              id="fimages"
+              placeholder="https://...jpg, https://...jpg"
+            />
+          </div>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn btn-outline"
+              onclick="closeModal()"
+            >
+              Hủy
+            </button>
+            <button type="submit" class="btn btn-primary" id="saveBtn">
+              💾 Lưu
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+      if (!requireAuth()) window.location.href = "/admin/index.html";
+      updateUserInfo();
+
+      let allFacilities = [];
+
+      async function loadFacilities() {
+        try {
+          allFacilities = await api.get("/facilities/owner/me");
+          renderFacilities(allFacilities);
+        } catch (err) {
+          showToast("Lỗi tải dữ liệu: " + err.message, "error");
+        }
+      }
+
+      function renderFacilities(facilities) {
+        const tbody = document.getElementById("facilityTableBody");
+        if (facilities.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7"><div class="no-data"><div class="icon">🏟️</div><h3>Chưa có cụm sân nào</h3><p>Nhấn "Thêm cụm sân" để bắt đầu</p></div></td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = facilities
+          .map(
+            (f) => `
+        <tr>
+          <td><img src="${f.images?.[0] || "https://via.placeholder.com/60"}" class="facility-image" alt="${f.name}"></td>
+          <td><strong>${f.name}</strong></td>
+          <td class="text-muted" style="max-width:200px">${f.address}</td>
+          <td>${sportBadge(f.sport_type)}</td>
+          <td>⭐ ${f.rating} <span class="text-muted">(${f.total_reviews})</span></td>
+          <td>${f.open_time} - ${f.close_time}</td>
+          <td>
+            <div class="flex gap-2">
+              <button class="btn btn-outline btn-sm" onclick="editFacility('${f._id}')">✏️</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteFacility('${f._id}')">🗑️</button>
+            </div>
+          </td>
+        </tr>
+      `,
+          )
+          .join("");
+      }
+
+      function filterFacilities() {
+        const q = document.getElementById("searchInput").value.toLowerCase();
+        const filtered = allFacilities.filter(
+          (f) =>
+            f.name.toLowerCase().includes(q) ||
+            f.address.toLowerCase().includes(q),
+        );
+        renderFacilities(filtered);
+      }
+
+      function openModal(facility = null) {
+        document.getElementById("modalTitle").textContent = facility
+          ? "Chỉnh sửa cụm sân"
+          : "Thêm cụm sân";
+        document.getElementById("facilityId").value = facility?._id || "";
+        document.getElementById("fname").value = facility?.name || "";
+        document.getElementById("faddress").value = facility?.address || "";
+        document.getElementById("fsport").value =
+          facility?.sport_type || "FOOTBALL";
+        document.getElementById("fdesc").value = facility?.description || "";
+        document.getElementById("fopen").value = facility?.open_time || "06:00";
+        document.getElementById("fclose").value =
+          facility?.close_time || "23:00";
+        document.getElementById("fphone").value = facility?.phone || "";
+        document.getElementById("fimages").value =
+          facility?.images?.join(", ") || "";
+        document.getElementById("facilityModal").classList.add("active");
+      }
+
+      function closeModal() {
+        document.getElementById("facilityModal").classList.remove("active");
+      }
+
+      function editFacility(id) {
+        const f = allFacilities.find((x) => x._id === id);
+        if (f) openModal(f);
+      }
+
+      async function deleteFacility(id) {
+        if (!confirm("Bạn có chắc muốn xóa cụm sân này?")) return;
+        try {
+          await api.delete(`/facilities/${id}`);
+          showToast("Đã xóa cụm sân thành công");
+          loadFacilities();
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      }
+
+      document
+        .getElementById("facilityForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const id = document.getElementById("facilityId").value;
+          const body = {
+            name: document.getElementById("fname").value,
+            address: document.getElementById("faddress").value,
+            sport_type: document.getElementById("fsport").value,
+            description: document.getElementById("fdesc").value,
+            open_time: document.getElementById("fopen").value,
+            close_time: document.getElementById("fclose").value,
+            phone: document.getElementById("fphone").value,
+            images: document
+              .getElementById("fimages")
+              .value.split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+          };
+
+          try {
+            if (id) {
+              await api.put(`/facilities/${id}`, body);
+              showToast("Cập nhật thành công");
+            } else {
+              await api.post("/facilities", body);
+              showToast("Thêm cụm sân thành công");
+            }
+            closeModal();
+            loadFacilities();
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        });
+
+      loadFacilities();
+    </script>
+  </body>
+</html>
