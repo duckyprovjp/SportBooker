@@ -1,0 +1,17 @@
+{
+  "name": "sportbooker-mobile-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static mobile-web frontend for SportBooker",
+  "scripts": {
+    "start": "serve .",
+    "dev": "serve .",
+    "test": "echo \"No tests configured\" && exit 0"
+  },
+  "dependencies": {
+    "expo": "^55.0.7"
+  },
+  "devDependencies": {
+    "serve": "^14.2.0"
+  }
+}
